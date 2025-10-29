@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <!-- 모바일 및 태블릿 반응형 UI를 위한 필수 뷰포트 설정 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>심플 팝업 포스 (Simple Pop-up POS)</title>
+    
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts (Inter) 로드 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Phosphor Icons 로드 (아이콘 사용) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        /* Noto Sans KR 폰트 우선 적용, Inter 폰트는 영어/숫자용 */
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            /* [수정] body에서 overflow:hidden 제거 */
+        }
+        
+        /* 커스텀 스크롤바 (모달 내부 등에서만 사용) */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background-color: #9ca3af; /* gray-400 */
+            border-radius: 20px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background-color: #e5e7eb; /* gray-200 */
+        }
+        
+        /* 버튼 클릭 시 미세한 스케일 효과 */
+        .btn-scale {
+            transition: transform 0.1s ease;
+        }
+        .btn-scale:active {
+            transform: scale(0.97);
+        }
+
+        /* 화면 전환을 위한 기본 클래스 */
+        .screen {
+            display: none; /* 기본적으로 모든 화면 숨김 */
+        }
+        .screen.active {
+            display: block; /* 'active' 클래스가 있는 화면만 표시 */
+        }
+
+        /* 모달 공통 스타일 */
+        .modal-backdrop {
+            background-color: rgba(0, 0, 0, 0.5); /* 어두운 배경 */
+        }
+        .modal-content {
+            max-height: 90vh; /* 모달 최대 높이 */
+        }
+    </style>
+</head>
+<!-- [수정] h-screen 제거하여 전체 스크롤 허용 -->
+<body class="bg-gray-100 text-gray-800 flex flex-col">
+
+    <!-- 1. 앱 헤더 및 메인 내비게이션 -->
+    <!-- [수정] 스크롤 시 상단에 고정되도록 sticky top-0 추가 -->
+    <header class="bg-white shadow-md z-10 sticky top-0">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex-shrink-0 flex items-center">
+                    <i class="ph-bold ph-storefront text-blue-500 text-3xl mr-2"></i>
+                    <span class="font-bold text-xl text-gray-900">심플 팝업 포스</span>
+                </div>
+                <nav class="flex space-x-2 sm:space-x-4">
+                    <!-- 내비게이션 버튼. 'active' 클래스로 활성 탭 표시 -->
+                    <button id="nav-main" class="nav-btn active px-3 py-2 rounded-md text-sm sm:text-base font-medium text-white bg-blue-600" data-screen="main">
+                        <i class="ph-bold ph-calculator sm:mr-1"></i>
+                        <span class="hidden sm:inline">판매</span>
+                    </button>
+                    <button id="nav-report" class="nav-btn px-3 py-2 rounded-md text-sm sm:text-base font-medium text-gray-500 hover:bg-gray-100" data-screen="report">
+                        <i class="ph-bold ph-chart-bar sm:mr-1"></i>
+                        <span class="hidden sm:inline">리포트</span>
+                    </button>
+                    <button id="nav-inventory" class="nav-btn px-3 py-2 rounded-md text-sm sm:text-base font-medium text-gray-500 hover:bg-gray-100" data-screen="inventory">
+                        <i class="ph-bold ph-archive sm:mr-1"></i>
+                        <span class="hidden sm:inline">재고</span>
+                    </button>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <!-- 2. 메인 콘텐츠 영역 (화면 전환) -->
+    <!-- [수정] flex-1, overflow-hidden 제거. 콘텐츠 길이에 따라 자연스럽게 늘어남 -->
+    <main class="">
+
+        <!-- 2-1. 메인 판매 화면 (Cash Register) -->
+        <!-- [수정] h-full 제거 -->
+        <div id="screen-main" class="screen active">
+            <!-- 2단 레이아웃 (상품 그리드 + 장바구니) -->
+            <!-- [수정] h-full 제거 -->
+            <div class="flex flex-col md:flex-row">
+                
+                <!-- 좌측: 상품 그리드 (70%) -->
+                <!-- [수정] h-1/2, md:h-full, overflow-y-auto 제거 -->
+                <div class="w-full md:w-3/4 p-4">
+                    <div id="product-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                        <!-- 상품 버튼은 JS로 동적 생성됩니다 -->
+                    </div>
+                </div>
+
+                <!-- 우측: 장바구니 (30%) -->
+                <!-- [수정] h-1/2, md:h-full 제거. (md:sticky 로 데스크탑에서 고정 가능하나, "전체 스크롤" 요청에 따라 페이지와 함께 스크롤되도록 함) -->
+                <aside class="w-full md:w-1/4 bg-white md:border-l md:border-gray-200 p-4 flex flex-col">
+                    <h2 class="text-xl font-bold mb-4 text-gray-900">장바구니</h2>
+                    
+                    <!-- 장바구니 목록 -->
+                    <!-- [수정] flex-1, overflow-y-auto 제거 -->
+                    <div id="cart-items" class="pr-2">
+                        <!-- 장바구니 아이템은 JS로 동적 생성됩니다 -->
+                        <!-- 예: <p class="text-gray-400 text-center">상품을 추가하세요</p> -->
+                    </div>
+                    
+                    <!-- 결제 정보 -->
+                    <div class="mt-auto pt-4 border-t border-gray-200 space-y-3">
+                        <div class="flex justify-between text-base">
+                            <span>소계</span>
+                            <span id="cart-subtotal">$0.00</span>
+                        </div>
+                        <div class="flex justify-between items-center text-base">
+                            <label for="cart-discount-input" class="font-medium">할인 (금액 $)</label>
+                            <input type="number" id="cart-discount-input" placeholder="0" class="w-24 bg-gray-50 border border-gray-300 text-gray-900 rounded-lg px-2 py-1 text-right focus:outline-none focus:ring-2 focus:ring-blue-500" min="0">
+                        </div>
+                        <hr class="border-gray-200"/>
+                        <div class="flex justify-between text-2xl font-bold text-blue-600">
+                            <span>최종 합계</span>
+                            <span id="cart-total">$0.00</span>
+                        </div>
+                    </div>
+                    
+                    <!-- 액션 버튼 -->
+                    <div class="grid grid-cols-2 gap-3 mt-4">
+                        <button id="clear-cart-btn" class="btn-scale w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-lg flex items-center justify-center">
+                            <i class="ph-bold ph-trash mr-2"></i>비우기
+                        </button>
+                        <button id="checkout-btn" class="btn-scale w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg flex items-center justify-center">
+                            <i class="ph-bold ph-credit-card mr-2"></i>결제하기
+                        </button>
+                    </div>
+                </aside>
+            </div>
+        </div>
+
+        <!-- 2-2. 일일 리포트 화면 -->
+        <!-- [수정] h-full, overflow-y-auto 제거 -->
+        <div id="screen-report" class="screen p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+            <h1 class="text-2xl font-bold mb-4 text-gray-900">일일 리포트</h1>
+            
+            <!-- 날짜 선택기 -->
+            <div class="flex items-center space-x-2 mb-6">
+                <input type="date" id="report-date" class="bg-white border border-gray-300 text-gray-900 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <button id="csv-export-btn" class="btn-scale bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-4 rounded-lg flex items-center">
+                    <i class="ph-bold ph-download-simple mr-2"></i>CSV 내보내기
+                </button>
+            </div>
+
+            <!-- 핵심 요약 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div class="bg-white border border-gray-200 p-4 rounded-lg shadow">
+                    <div class="text-sm text-gray-500">총 매출액</div>
+                    <div id="report-total-revenue" class="text-3xl font-bold text-blue-600">$0.00</div>
+                </div>
+                <div class="bg-white border border-gray-200 p-4 rounded-lg shadow">
+                    <div class="text-sm text-gray-500">총 판매 건수</div>
+                    <div id="report-total-transactions" class="text-3xl font-bold">0 건</div>
+                </div>
+                <div class="bg-white border border-gray-200 p-4 rounded-lg shadow">
+                    <div class="text-sm text-gray-500">환불 건수</div>
+                    <div id="report-total-refunds" class="text-3xl font-bold text-red-500">0 건</div>
+                </div>
+            </div>
+
+            <!-- 결제 수단별 / 상품별 현황 (2단 그리드) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- 결제 수단별 매출 -->
+                <div class="bg-white border border-gray-200 p-5 rounded-lg shadow">
+                    <h2 class="text-lg font-semibold mb-3 text-gray-900">결제 수단별 매출</h2>
+                    <div id="report-payment-methods" class="space-y-2">
+                        <!-- JS로 동적 생성 -->
+                    </div>
+                </div>
+
+                <!-- [가장 중요] 상품별 판매 현황 -->
+                <div class="bg-white border border-gray-200 p-5 rounded-lg shadow">
+                    <h2 class="text-lg font-semibold mb-3 text-gray-900">상품별 판매 현황 (판매순)</h2>
+                    <div id="report-item-sales" class="space-y-2">
+                        <!-- JS로 동적 생성 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 판매 내역 보기 버튼 -->
+            <div class="mt-6">
+                <button id="view-transactions-btn" class="btn-scale w-full md:w-auto bg-gray-600 hover:bg-gray-700 text-white font-medium py-3 px-5 rounded-lg flex items-center justify-center">
+                    <i class="ph-bold ph-receipt mr-2"></i>선택한 날짜의 판매 내역 보기 (환불)
+                </button>
+            </div>
+        </div>
+
+        <!-- 2-3. 재고 관리 화면 -->
+        <!-- [수정] h-full, overflow-y-auto 제거 -->
+        <div id="screen-inventory" class="screen p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto">
+            <h1 class="text-2xl font-bold mb-6 text-gray-900">재고 관리</h1>
+            <div id="inventory-list" class="space-y-3">
+                <!-- 재고 아이템은 JS로 동적 생성됩니다 -->
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 3. 모달 영역 -->
+
+    <!-- 3-1. 결제 처리 모달 (Checkout) -->
+    <div id="modal-checkout" class="modal fixed inset-0 z-50 items-center justify-center p-4 hidden">
+        <!-- ... (모달 내용은 스크롤과 무관하므로 변경 없음) ... -->
+        <div class="modal-backdrop fixed inset-0 bg-black opacity-50"></div>
+        <div class="modal-content bg-white w-full max-w-lg rounded-xl shadow-2xl p-6 sm:p-8 z-10 relative">
+            <button id="close-checkout-modal" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-2xl">
+                <i class="ph-bold ph-x"></i>
+            </button>
+            
+            <div class="text-center">
+                <i class="ph-bold ph-warning-circle text-yellow-500 text-5xl mb-3"></i>
+                <h2 class="text-lg font-semibold text-yellow-600">이 앱은 결제기가 아닙니다.</h2>
+                <p class="text-sm text-gray-600 mb-6">별도 단말기로 결제 후, 방식을 기록해 주세요.</p>
+            </div>
+            
+            <div class="text-center mb-6">
+                <div class="text-base text-gray-500">최종 결제 금액</div>
+                <div id="checkout-total" class="text-5xl font-bold text-blue-600 my-2">$0.00</div>
+            </div>
+
+            <div class="mb-6">
+                <label class="text-sm font-medium text-gray-700 mb-2 block">결제 수단 선택 (필수)</label>
+                <div class="grid grid-cols-3 gap-3">
+                    <button class="payment-method-btn btn-scale p-4 rounded-lg bg-gray-100 hover:bg-gray-200 border-2 border-gray-300 flex flex-col items-center justify-center" data-method="card">
+                        <i class="ph-bold ph-credit-card text-3xl mb-1"></i>
+                        <span class="text-sm font-medium">신용카드</span>
+                    </button>
+                    <button class="payment-method-btn btn-scale p-4 rounded-lg bg-gray-100 hover:bg-gray-200 border-2 border-gray-300 flex flex-col items-center justify-center" data-method="cash">
+                        <i class="ph-bold ph-money text-3xl mb-1"></i>
+                        <span class="text-sm font-medium">현금</span>
+                    </button>
+                    <button class="payment-method-btn btn-scale p-4 rounded-lg bg-gray-100 hover:bg-gray-200 border-2 border-gray-300 flex flex-col items-center justify-center" data-method="transfer">
+                        <i class="ph-bold ph-qr-code text-3xl mb-1"></i>
+                        <span class="text-sm font-medium">계좌/QR</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 현금 결제 도우미 (숨겨져 있음) -->
+            <div id="cash-helper" class="hidden space-y-3 mb-6 p-4 bg-gray-100 rounded-lg">
+                <h3 class="text-base font-semibold">현금 결제 도우미</h3>
+                <div class="flex items-center">
+                    <label for="cash-received" class="text-sm w-20">받은 금액</label>
+                    <input type="number" id="cash-received" placeholder="금액 입력" class="w-full bg-white border border-gray-300 text-gray-900 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 text-right">
+                </div>
+                <div class="flex items-center">
+                    <span class="text-sm w-20">거스름돈</span>
+                    <span id="cash-change" class="text-lg font-bold text-green-600">$0.00</span>
+                </div>
+            </div>
+
+            <button id="sale-complete-btn" class="btn-scale w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-4 rounded-lg text-lg flex items-center justify-center opacity-50" disabled>
+                <i class="ph-bold ph-check-circle mr-2"></i>판매 완료
+            </button>
+        </div>
+    </div>
+
+    <!-- 3-2. 할인 적용 모달 (제거됨) -->
+
+    <!-- 3-3. 판매 내역 (환불) 모달 -->
+    <div id="modal-transactions" class="modal fixed inset-0 z-50 items-center justify-center p-4 hidden">
+        <div class="modal-backdrop fixed inset-0 bg-black opacity-50"></div>
+        <div class="modal-content bg-white w-full max-w-2xl rounded-xl shadow-2xl p-6 z-10 flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">판매 내역 (<span id="transaction-list-date"></span>)</h2>
+                <button id="close-transactions-modal" class="text-gray-400 hover:text-gray-600 text-2xl">
+                    <i class="ph-bold ph-x"></i>
+                </button>
+            </div>
+            <!-- [유지] 모달 내부는 스크롤이 필요하므로 custom-scrollbar 유지 -->
+            <div id="transaction-list-container" class="overflow-y-auto custom-scrollbar pr-2" style="max-height: 70vh;">
+                <!-- JS로 동적 생성 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 3-4. 커스텀 확인/알림 모달 (alert() 대용) -->
+    <div id="modal-alert" class="modal fixed inset-0 z-[100] items-center justify-center p-4 hidden">
+        <!-- ... (모달 내용은 스크롤과 무관하므로 변경 없음) ... -->
+        <div class="modal-backdrop fixed inset-0 bg-black opacity-50"></div>
+        <div class="modal-content bg-white w-full max-w-sm rounded-xl shadow-2xl p-6 z-10 text-center">
+            <i id="alert-icon" class="ph-bold ph-check-circle text-green-500 text-5xl mb-3"></i>
+            <h3 id="alert-title" class="text-lg font-semibold mb-2">알림</h3>
+            <p id="alert-message" class="text-sm text-gray-700 mb-6">메시지</p>
+            <button id="alert-ok-btn" class="btn-scale w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg">
+                확인
+            </button>
+        </div>
+    </div>
+
+    <!-- 3-5. 커스텀 확인(Confirm) 모달 (confirm() 대용) -->
+    <div id="modal-confirm" class="modal fixed inset-0 z-[100] items-center justify-center p-4 hidden">
+        <!-- ... (모달 내용은 스크롤과 무관하므로 변경 없음) ... -->
+        <div class="modal-backdrop fixed inset-0 bg-black opacity-50"></div>
+        <div class="modal-content bg-white w-full max-w-sm rounded-xl shadow-2xl p-6 z-10 text-center">
+            <i id="confirm-icon" class="ph-bold ph-warning text-yellow-500 text-5xl mb-3"></i>
+            <h3 id="confirm-title" class="text-lg font-semibold mb-2">확인</h3>
+            <p id="confirm-message" class="text-sm text-gray-700 mb-6">진행하시겠습니까?</p>
+            <div class="grid grid-cols-2 gap-3">
+                <button id="confirm-cancel-btn" class="btn-scale bg-gray-600 hover:bg-gray-500 text-white font-medium py-2 px-4 rounded-lg">
+                    취소
+                </button>
+                <button id="confirm-ok-btn" class="btn-scale bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg">
+                    확인
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // --- 유틸리티 함수 ---
+        const $ = (selector) => document.querySelector(selector);
+        const $$ = (selector) => document.querySelectorAll(selector);
+
+        // 숫자 포맷팅 (예: 12000 -> $12,000.00)
+        const formatCurrency = (amount) => {
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: 'USD' 
+                // 기획서에 $로 되어있어 USD로 설정. 원화(KRW)로 변경 가능.
+            }).format(amount);
+        };
+        
+        // 오늘 날짜를 YYYY-MM-DD 형식으로 반환
+        const getTodayDateString = () => {
+            const today = new Date();
+            const y = today.getFullYear();
+            const m = String(today.getMonth() + 1).padStart(2, '0');
+            const d = String(today.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        };
+
+        // --- 메인 애플리케이션 클래스 ---
+        class SimplePOSApp {
+            constructor() {
+                // 앱의 모든 상태 관리
+                this.state = {
+                    db: {
+                        products: [],
+                        transactions: []
+                    },
+                    currentScreen: 'main',
+                    cart: [], // { productId: 'p1', quantity: 1 }
+                    discount: { type: 'none', value: 0 }, // type: 'none', 'fixed', 'percent'
+                    checkout: {
+                        paymentMethod: null
+                    },
+                    report: {
+                        selectedDate: getTodayDateString()
+                    }
+                };
+
+                // 로컬 스토리지 키
+                this.DB_KEY = 'simplePOS_db_v1';
+                
+                // 확인(Confirm) 모달 콜백
+                this.confirmCallback = null;
+            }
+
+            // --- 1. 초기화 ---
+            init() {
+                this.loadDB();
+                this.bindNavEvents();
+                this.bindMainScreenEvents();
+                this.bindCheckoutModalEvents();
+                this.bindInventoryScreenEvents();
+                this.bindReportScreenEvents();
+                this.bindTransactionModalEvents();
+                this.bindAlertConfirmEvents();
+
+                // 초기 화면 렌더링
+                this.showScreen('main');
+            }
+
+            // --- 2. 데이터베이스 (로컬 스토리지) 관리 ---
+            loadDB() {
+                const savedDB = localStorage.getItem(this.DB_KEY);
+                if (savedDB) {
+                    this.state.db = JSON.parse(savedDB);
+                    console.log('DB Loaded from localStorage.');
+                } else {
+                    this.initDB();
+                    console.log('New DB Initialized.');
+                }
+            }
+
+            saveDB() {
+                localStorage.setItem(this.DB_KEY, JSON.stringify(this.state.db));
+                console.log('DB Saved to localStorage.');
+            }
+
+            initDB() {
+                // 기획서의 "고정 상품 목록"을 기반으로 8개 상품을 선정
+                // 사용자가 제공한 최신 재고 데이터로 업데이트
+                // 2025-10-29: 사용자가 제공한 19개 전체 상품 목록으로 업데이트
+                this.state.db.products = [
+                    { id: 'p1', name: '🧼 비누받침 (핑크)', price: 3, stock: 30 },
+                    { id: 'p2', name: '🧼 비누받침 (그린)', price: 3, stock: 30 },
+                    { id: 'p3', name: '🧂 배쓰 솔트 (화이트)', price: 10, stock: 49 },
+                    { id: 'p4', name: '🧂 배쓰 솔트 (핑크/로즈)', price: 10, stock: 16 },
+                    { id: 'p5', name: '🧂 배쓰 솔트 (포레스트)', price: 10, stock: 18 },
+                    { id: 'p6', name: '🛍️ 미니비누 주머니', price: 1, stock: 64 },
+                    { id: 'p7', name: '🫧 온기 샴푸바 (옐로)', price: 20, stock: 10 },
+                    { id: 'p8', name: '🫧 온기 샴푸바 (퍼플)', price: 20, stock: 10 },
+                    { id: 'p9', name: '🫧 온기 샴푸바 (핑크)', price: 20, stock: 12 },
+                    { id: 'p10', name: '🫧 온기 샴푸바 (블루)', price: 20, stock: 9 },
+                    { id: 'p11', name: '🫧 온기 샴푸바 (화이트)', price: 20, stock: 9 },
+                    { id: 'p12', name: '🫧 온기 샴푸바 (그린)', price: 20, stock: 9 },
+                    { id: 'p13', name: '🌿 온기 샴푸바 (랩핑형) 시카', price: 12, stock: 59 },
+                    { id: 'p14', name: '🌿 온기 샴푸바 (랩핑형) 아르간', price: 12, stock: 75 },
+                    { id: 'p15', name: '🌿 온기 샴푸바 (랩핑형) 편백', price: 12, stock: 59 },
+                    { id: 'p16', name: '🌿 온기 샴푸바 (랩핑형) 창포', price: 12, stock: 20 },
+                    { id: 'p17', name: '🎃 할로윈 한정 비누', price: 10, stock: 50 },
+                    { id: 'p18', name: '🧪 마법 포션 유리병', price: 25, stock: 50 },
+                    { id: 'p19', name: '✨ 미니 포션', price: 14, stock: 50 }
+                ];
+                this.state.db.transactions = [];
+                this.saveDB();
+            }
+
+            // --- 3. 화면 전환 및 렌더링 ---
+            showScreen(screenName) {
+                this.state.currentScreen = screenName;
+
+                // 모든 화면 숨기기 및 탭 비활성화
+                $$('.screen').forEach(s => s.classList.remove('active'));
+                $$('.nav-btn').forEach(b => b.classList.remove('active', 'bg-blue-600', 'text-white'));
+                $$('.nav-btn').forEach(b => b.classList.add('text-gray-500', 'hover:bg-gray-100'));
+
+                // 요청된 화면 및 탭 활성화
+                const screen = $(`#screen-${screenName}`);
+                const navBtn = $(`#nav-${screenName}`);
+                
+                if (screen) screen.classList.add('active');
+                if (navBtn) {
+                    navBtn.classList.add('active', 'bg-blue-600', 'text-white');
+                    navBtn.classList.remove('text-gray-500', 'hover:bg-gray-100');
+                }
+
+                // 각 화면에 맞는 렌더링 함수 호출
+                switch (screenName) {
+                    case 'main':
+                        this.renderProductGrid();
+                        this.renderCart();
+                        break;
+                    case 'report':
+                        $('#report-date').value = this.state.report.selectedDate;
+                        this.renderReportScreen();
+                        break;
+                    case 'inventory':
+                        this.renderInventoryScreen();
+                        break;
+                }
+            }
+            
+            // --- 4. 메인 판매 화면 (Cash Register) ---
+            
+            // 4-1. 상품 그리드 렌더링
+            renderProductGrid() {
+                const grid = $('#product-grid');
+                grid.innerHTML = '';
+                this.state.db.products.forEach(product => {
+                    // 재고가 0 이하면 버튼 비활성화
+                    const disabled = product.stock <= 0;
+                    grid.innerHTML += `
+                        <button 
+                            class="btn-scale p-4 rounded-lg shadow-lg text-left ${disabled ? 'bg-gray-200 opacity-70 cursor-not-allowed' : 'bg-white hover:bg-gray-50 border border-gray-200'}"
+                            data-product-id="${product.id}"
+                            ${disabled ? 'disabled' : ''}
+                        >
+                            <div class="font-bold text-base sm:text-lg">${product.name}</div>
+                            <div class="text-sm sm:text-base text-blue-600">${formatCurrency(product.price)}</div>
+                            <div class="text-xs text-gray-500 mt-2">재고: ${product.stock}개</div>
+                        </button>
+                    `;
+                });
+            }
+
+            // 4-2. 장바구니 렌더링 (가장 복잡한 부분)
+            renderCart() {
+                const cartItemsContainer = $('#cart-items');
+                if (this.state.cart.length === 0) {
+                    cartItemsContainer.innerHTML = `<p class="text-gray-500 text-center py-10">상품을 추가하세요</p>`;
+                } else {
+                    cartItemsContainer.innerHTML = '';
+                    this.state.cart.forEach(item => {
+                        const product = this.getProductById(item.productId);
+                        if (!product) return;
+                        
+                        const itemTotal = product.price * item.quantity;
+                        cartItemsContainer.innerHTML += `
+                            <div class="flex items-center justify-between py-3 border-b border-gray-200">
+                                <div>
+                                    <div class="font-medium">${product.name}</div>
+                                    <div class="text-sm text-gray-500">${formatCurrency(product.price)} x ${item.quantity}</div>
+                                </div>
+                                <div class="flex items-center space-x-2">
+                                    <button class="cart-qty-btn bg-gray-200 hover:bg-gray-300 text-gray-800 w-7 h-7 rounded-full" data-product-id="${product.id}" data-delta="-1">-</button>
+                                    <span class="w-8 text-center">${item.quantity}</span>
+                                    <button class="cart-qty-btn bg-gray-200 hover:bg-gray-300 text-gray-800 w-7 h-7 rounded-full" data-product-id="${product.id}" data-delta="1">+</button>
+                                    <span class="text-base font-medium w-20 text-right">${formatCurrency(itemTotal)}</span>
+                                </div>
+                            </div>
+                        `;
+                    });
+                }
+                
+                // 계산 로직
+                const subtotal = this.state.cart.reduce((sum, item) => {
+                    const product = this.getProductById(item.productId);
+                    return sum + (product ? product.price * item.quantity : 0);
+                }, 0);
+                
+                let discountAmount = 0;
+                if (this.state.discount.type === 'fixed') {
+                    discountAmount = this.state.discount.value;
+                }
+                
+                const total = Math.max(0, subtotal - discountAmount); // 최종 금액은 0원 미만이 될 수 없음
+
+                // DOM 업데이트
+                $('#cart-subtotal').textContent = formatCurrency(subtotal);
+                $('#cart-total').textContent = formatCurrency(total);
+                
+                // 할인 버튼 텍스트 업데이트 (제거됨)
+
+                // 결제하기 버튼 활성화/비활성화
+                $('#checkout-btn').disabled = this.state.cart.length === 0;
+                $('#checkout-btn').classList.toggle('opacity-50', this.state.cart.length === 0);
+                $('#checkout-btn').classList.toggle('cursor-not-allowed', this.state.cart.length === 0);
+            }
+
+            // 4-3. 장바구니 액션
+            addToCart(productId) {
+                const product = this.getProductById(productId);
+                if (product.stock <= 0) {
+                    this.showAlert('재고 부족', `${product.name}의 재고가 없습니다.`, 'error');
+                    return;
+                }
+                
+                const existingItem = this.state.cart.find(item => item.productId === productId);
+                
+                if (existingItem) {
+                    // 재고 확인
+                    if (existingItem.quantity >= product.stock) {
+                        this.showAlert('재고 부족', `${product.name}의 재고(${product.stock}개)를 초과할 수 없습니다.`, 'warning');
+                        return;
+                    }
+                    existingItem.quantity++;
+                } else {
+                    this.state.cart.push({ productId: productId, quantity: 1 });
+                }
+                this.renderCart();
+            }
+
+            changeCartQuantity(productId, delta) {
+                const existingItem = this.state.cart.find(item => item.productId === productId);
+                if (!existingItem) return;
+
+                const newQuantity = existingItem.quantity + delta;
+
+                if (newQuantity === 0) {
+                    // 수량이 0이 되면 장바구니에서 제거
+                    this.state.cart = this.state.cart.filter(item => item.productId !== productId);
+                } else if (newQuantity > 0) {
+                    const product = this.getProductById(productId);
+                    // 재고 확인
+                    if (newQuantity > product.stock) {
+                        this.showAlert('재고 부족', `${product.name}의 재고(${product.stock}개)를 초과할 수 없습니다.`, 'warning');
+                        return;
+                    }
+                    existingItem.quantity = newQuantity;
+                }
+                this.renderCart();
+            }
+
+            clearCart() {
+                this.showConfirm(
+                    '장바구니 비우기',
+                    '정말로 장바구니를 비우시겠습니까?',
+                    'warning',
+                    () => {
+                        this.state.cart = [];
+                        this.state.discount = { type: 'none', value: 0 };
+                        $('#cart-discount-input').value = ''; // 할인 입력 필드 초기화
+                        this.renderCart();
+                        this.showAlert('완료', '장바구니를 비웠습니다.', 'success');
+                    }
+                );
+            }
+            
+            // 4-4. 메인 화면 이벤트 바인딩
+            bindMainScreenEvents() {
+                // 상품 그리드 클릭
+                $('#product-grid').addEventListener('click', (e) => {
+                    const button = e.target.closest('button');
+                    if (button && button.dataset.productId) {
+                        this.addToCart(button.dataset.productId);
+                    }
+                });
+                
+                // 장바구니 수량 조절
+                $('#cart-items').addEventListener('click', (e) => {
+                    const button = e.target.closest('.cart-qty-btn');
+                    if (button) {
+                        const productId = button.dataset.productId;
+                        const delta = parseInt(button.dataset.delta, 10);
+                        this.changeCartQuantity(productId, delta);
+                    }
+                });
+
+                // 장바구니 비우기
+                $('#clear-cart-btn').addEventListener('click', () => this.clearCart());
+                
+                // 결제하기 버튼
+                $('#checkout-btn').addEventListener('click', () => this.showCheckoutModal());
+                
+                // 할인 직접 입력 이벤트
+                $('#cart-discount-input').addEventListener('input', (e) => {
+                    const value = parseFloat(e.target.value) || 0;
+                    // Ensure discount is not negative
+                    if (value < 0) {
+                        e.target.value = 0;
+                        this.state.discount = { type: 'fixed', value: 0 };
+                    } else {
+                        this.state.discount = { type: 'fixed', value: value };
+                    }
+                    this.renderCart(); // Re-render cart to update totals
+                });
+            }
+            
+            // --- 5. 결제 모달 ---
+            showCheckoutModal() {
+                if (this.state.cart.length === 0) return;
+                
+                const total = parseFloat($('#cart-total').textContent.replace(/[^0-9.]/g, ''));
+                $('#checkout-total').textContent = formatCurrency(total);
+                
+                // 모달 상태 초기화
+                this.state.checkout.paymentMethod = null;
+                $$('.payment-method-btn').forEach(btn => btn.classList.remove('border-blue-500', 'bg-blue-50'));
+                $$('.payment-method-btn').forEach(btn => btn.classList.add('border-gray-300', 'bg-gray-100'));
+                $('#cash-helper').classList.add('hidden');
+                $('#cash-received').value = '';
+                $('#cash-change').textContent = formatCurrency(0);
+                $('#sale-complete-btn').disabled = true;
+                $('#sale-complete-btn').classList.add('opacity-50');
+                
+                $('#modal-checkout').classList.remove('hidden');
+                $('#modal-checkout').classList.add('flex');
+            }
+
+            hideCheckoutModal() {
+                $('#modal-checkout').classList.add('hidden');
+                $('#modal-checkout').classList.remove('flex');
+            }
+            
+            processSale() {
+                if (!this.state.checkout.paymentMethod) {
+                    this.showAlert('오류', '결제 수단을 선택해주세요.', 'error');
+                    return;
+                }
+                
+                // 1. 거래(Transaction) 객체 생성
+                const subtotal = this.state.cart.reduce((sum, item) => {
+                    const product = this.getProductById(item.productId);
+                    return sum + (product ? product.price * item.quantity : 0);
+                }, 0);
+                
+                let discountAmount = 0;
+                if (this.state.discount.type === 'fixed') {
+                    discountAmount = this.state.discount.value;
+                }
+                
+                const total = Math.max(0, subtotal - discountAmount);
+
+                const transaction = {
+                    id: `t_${new Date().getTime()}`, // 간단한 고유 ID
+                    timestamp: new Date().toISOString(), // ISO 8601 형식
+                    items: this.state.cart.map(item => {
+                        const product = this.getProductById(item.productId);
+                        return {
+                            productId: item.productId,
+                            name: product.name,
+                            quantity: item.quantity,
+                            price: product.price // 판매 당시의 가격 기록
+                        };
+                    }),
+                    subtotal: subtotal,
+                    discount: this.state.discount, // 할인 정보 전체 저장
+                    discountAmount: discountAmount,
+                    total: total,
+                    paymentMethod: this.state.checkout.paymentMethod,
+                    status: 'completed' // 'completed' 또는 'refunded'
+                };
+                
+                // 2. DB에 거래 기록 추가
+                this.state.db.transactions.push(transaction);
+                
+                // 3. 재고 차감 (필수!)
+                this.state.cart.forEach(item => {
+                    const product = this.getProductById(item.productId);
+                    if (product) {
+                        product.stock -= item.quantity;
+                    }
+                });
+                
+                // 4. DB 저장
+                this.saveDB();
+                
+                // 5. 장바구니 및 상태 초기화
+                this.state.cart = [];
+                this.state.discount = { type: 'none', value: 0 };
+                $('#cart-discount-input').value = ''; // 할인 입력 필드 초기화
+                
+                // 6. UI 업데이트
+                this.hideCheckoutModal();
+                this.renderCart();
+                this.renderProductGrid(); // 재고 수량 업데이트를 위해 그리드 다시 렌더링
+                this.showAlert('판매 완료', '판매가 성공적으로 기록되었습니다.', 'success');
+            }
+
+            bindCheckoutModalEvents() {
+                $('#close-checkout-modal').addEventListener('click', () => this.hideCheckoutModal());
+                
+                // 결제 수단 선택
+                $$('.payment-method-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const method = btn.dataset.method;
+                        this.state.checkout.paymentMethod = method;
+                        
+                        // 선택 효과
+                        $$('.payment-method-btn').forEach(b => b.classList.remove('border-blue-500', 'bg-blue-50'));
+                        $$('.payment-method-btn').forEach(b => b.classList.add('border-gray-300', 'bg-gray-100'));
+                        btn.classList.add('border-blue-500', 'bg-blue-50');
+                        btn.classList.remove('border-gray-300', 'bg-gray-100');
+                        
+                        // 현금 도우미
+                        if (method === 'cash') {
+                            $('#cash-helper').classList.remove('hidden');
+                        } else {
+                            $('#cash-helper').classList.add('hidden');
+                        }
+                        
+                        // 판매 완료 버튼 활성화
+                        $('#sale-complete-btn').disabled = false;
+                        $('#sale-complete-btn').classList.remove('opacity-50');
+                    });
+                });
+                
+                // 현금 도우미 (거스름돈 계산)
+                $('#cash-received').addEventListener('input', (e) => {
+                    const received = parseFloat(e.target.value) || 0;
+                    const total = parseFloat($('#checkout-total').textContent.replace(/[^0-9.]/g, ''));
+                    const change = received - total;
+                    $('#cash-change').textContent = formatCurrency(Math.max(0, change));
+                });
+                
+                // 판매 완료
+                $('#sale-complete-btn').addEventListener('click', () => this.processSale());
+            }
+            
+            // --- 6. 할인 모달 (제거됨) ---
+            
+            // --- 7. 재고 관리 화면 ---
+            renderInventoryScreen() {
+                const list = $('#inventory-list');
+                list.innerHTML = '';
+                this.state.db.products.forEach(product => {
+                    list.innerHTML += `
+                        <div class="bg-white border border-gray-200 p-4 rounded-lg flex items-center justify-between shadow">
+                            <span class="font-medium">${product.name}</span>
+                            <div class="flex items-center space-x-2">
+                                <input 
+                                    type="number" 
+                                    class="inventory-stock-input w-20 bg-gray-50 border border-gray-300 text-gray-900 rounded-lg px-2 py-1 text-right focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                                    value="${product.stock}"
+                                    data-product-id="${product.id}"
+                                >
+                                <span class="text-gray-500">개</span>
+                                <button class="inventory-save-btn btn-scale bg-blue-600 hover:bg-blue-700 text-white font-medium py-1 px-3 rounded-lg opacity-50" data-product-id="${product.id}" disabled>
+                                    저장
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+            
+            bindInventoryScreenEvents() {
+                const list = $('#inventory-list');
+                
+                // 입력값이 변경되면 '저장' 버튼 활성화
+                list.addEventListener('input', (e) => {
+                    if (e.target.classList.contains('inventory-stock-input')) {
+                        const productId = e.target.dataset.productId;
+                        const saveBtn = $(`button.inventory-save-btn[data-product-id="${productId}"]`);
+                        const product = this.getProductById(productId);
+                        
+                        // 원래 재고와 다르면 활성화
+                        if (e.target.value != product.stock) {
+                            saveBtn.disabled = false;
+                            saveBtn.classList.remove('opacity-50');
+                        } else {
+                            saveBtn.disabled = true;
+                            saveBtn.classList.add('opacity-50');
+                        }
+                    }
+                });
+                
+                // '저장' 버튼 클릭 시
+                list.addEventListener('click', (e) => {
+                    if (e.target.classList.contains('inventory-save-btn')) {
+                        const productId = e.target.dataset.productId;
+                        const input = $(`input.inventory-stock-input[data-product-id="${productId}"]`);
+                        const newStock = parseInt(input.value, 10);
+                        
+                        if (!isNaN(newStock) && newStock >= 0) {
+                            this.updateStock(productId, newStock, e.target);
+                        } else {
+                            this.showAlert('오류', '유효한 재고 수량을 입력하세요.', 'error');
+                            input.value = this.getProductById(productId).stock; // 원상 복구
+                        }
+                    }
+                });
+            }
+            
+            updateStock(productId, newStock, saveBtn) {
+                const product = this.getProductById(productId);
+                if (product) {
+                    product.stock = newStock;
+                    this.saveDB();
+                    this.showAlert('저장 완료', `${product.name}의 재고가 ${newStock}개로 수정되었습니다.`, 'success');
+                    
+                    // 저장 버튼 다시 비활성화
+                    saveBtn.disabled = true;
+                    saveBtn.classList.add('opacity-50');
+                    
+                    // 메인 화면 그리드도 업데이트 (현재 화면이 아니어도 데이터는 일관됨)
+                    if (this.state.currentScreen !== 'main') {
+                        // 만약 메인 화면이었다면, 즉시 렌더링
+                        this.renderProductGrid();
+                    }
+                }
+            }
+
+            // --- 8. 일일 리포트 화면 ---
+            renderReportScreen() {
+                const selectedDate = this.state.report.selectedDate;
+                
+                // 1. 선택한 날짜의 'completed' 거래만 필터링
+                const dailyTransactions = this.state.db.transactions.filter(t => {
+                    const tDate = t.timestamp.split('T')[0]; // YYYY-MM-DD
+                    return tDate === selectedDate && t.status === 'completed';
+                });
+
+                // 2. 환불된 거래 필터링
+                const dailyRefunds = this.state.db.transactions.filter(t => {
+                    const tDate = t.timestamp.split('T')[0]; // YYYY-MM-DD
+                    return tDate === selectedDate && t.status === 'refunded';
+                });
+
+                // 3. 핵심 요약 계산
+                const totalRevenue = dailyTransactions.reduce((sum, t) => sum + t.total, 0);
+                const totalTransactions = dailyTransactions.length;
+                
+                $('#report-total-revenue').textContent = formatCurrency(totalRevenue);
+                $('#report-total-transactions').textContent = `${totalTransactions} 건`;
+                $('#report-total-refunds').textContent = `${dailyRefunds.length} 건`;
+
+                // 4. 결제 수단별 계산
+                const paymentMethods = {
+                    card: { amount: 0, count: 0 },
+                    cash: { amount: 0, count: 0 },
+                    transfer: { amount: 0, count: 0 }
+                };
+                dailyTransactions.forEach(t => {
+                    if (paymentMethods[t.paymentMethod]) {
+                        paymentMethods[t.paymentMethod].amount += t.total;
+                        paymentMethods[t.paymentMethod].count++;
+                    }
+                });
+                
+                const paymentContainer = $('#report-payment-methods');
+                paymentContainer.innerHTML = `
+                    <div class="flex justify-between py-1">
+                        <span>💳 신용카드</span>
+                        <span>${formatCurrency(paymentMethods.card.amount)} (${paymentMethods.card.count}건)</span>
+                    </div>
+                    <div class="flex justify-between py-1">
+                        <span>💵 현금</span>
+                        <span>${formatCurrency(paymentMethods.cash.amount)} (${paymentMethods.cash.count}건)</span>
+                    </div>
+                    <div class="flex justify-between py-1">
+                        <span>🏦 계좌/QR</span>
+                        <span>${formatCurrency(paymentMethods.transfer.amount)} (${paymentMethods.transfer.count}건)</span>
+                    </div>
+                `;
+
+                // 5. 상품별 판매 현황 계산
+                const itemSales = {};
+                dailyTransactions.forEach(t => {
+                    t.items.forEach(item => {
+                        if (!itemSales[item.productId]) {
+                            itemSales[item.productId] = { 
+                                name: item.name, 
+                                quantity: 0,
+                                price: item.price // 판매 당시 단가 기록
+                            };
+                        }
+                        itemSales[item.productId].quantity += item.quantity;
+                    });
+                });
+                
+                // 판매 수량(quantity) 기준으로 내림차순 정렬
+                const sortedItems = Object.values(itemSales).sort((a, b) => b.quantity - a.quantity);
+                
+                const itemsContainer = $('#report-item-sales');
+                itemsContainer.innerHTML = '';
+                if (sortedItems.length === 0) {
+                    itemsContainer.innerHTML = `<p class="text-gray-500 text-center py-5">판매 내역이 없습니다.</p>`;
+                } else {
+                    sortedItems.forEach(item => {
+                        itemsContainer.innerHTML += `
+                            <div class="flex justify-between py-1">
+                                <div>
+                                    <span>${item.name}</span>
+                                    <span class="text-sm text-gray-500 ml-2">(${formatCurrency(item.price)})</span>
+                                </div>
+                                <span class="font-semibold">${item.quantity} 개</span>
+                            </div>
+                        `;
+                    });
+                }
+            }
+            
+            exportCSV() {
+                const selectedDate = this.state.report.selectedDate;
+                const transactions = this.state.db.transactions.filter(t => t.timestamp.startsWith(selectedDate));
+                
+                if (transactions.length === 0) {
+                    this.showAlert('데이터 없음', '내보낼 판매 내역이 없습니다.', 'info');
+                    return;
+                }
+
+                let csvContent = "data:text/csv;charset=utf-8,\uFEFF"; // UTF-8 BOM 추가 (엑셀 호환)
+                // 헤더 (한글로 변경)
+                csvContent += "거래 ID,거래 시각,상태,결제 수단,소계,할인 금액,최종 합계,판매 항목\r\n";
+                
+                // 데이터
+                transactions.forEach(t => {
+                    const itemsStr = t.items.map(item => `${item.name}(${item.quantity})`).join('; ');
+                    
+                    // 데이터 한글화
+                    const statusKor = t.status === 'completed' ? '완료' : (t.status === 'refunded' ? '환불됨' : t.status);
+                    // getPaymentMethodName에서 이모지를 제거합니다.
+                    const paymentMethodKor = this.getPaymentMethodName(t.paymentMethod).split(' ').slice(1).join(' '); 
+
+                    const row = [
+                        t.id,
+                        t.timestamp,
+                        statusKor, // 한글 상태
+                        paymentMethodKor, // 한글 결제 수단
+                        t.subtotal,
+                        t.discountAmount,
+                        t.total,
+                        `"${itemsStr}"` // 아이템 목록은 따옴표로 묶음
+                    ].join(',');
+                    csvContent += row + "\r\n";
+                });
+                
+                // 다운로드
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", `pos_report_${selectedDate}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                this.showAlert('성공', 'CSV 파일 내보내기를 완료했습니다.', 'success');
+            }
+            
+            bindReportScreenEvents() {
+                // 날짜 변경 시 리포트 자동 갱신
+                $('#report-date').addEventListener('change', (e) => {
+                    this.state.report.selectedDate = e.target.value;
+                    this.renderReportScreen();
+                });
+                
+                // CSV 내보내기
+                $('#csv-export-btn').addEventListener('click', () => this.exportCSV());
+                
+                // 판매 내역 보기 (환불)
+                $('#view-transactions-btn').addEventListener('click', () => this.showTransactionListModal());
+            }
+
+            // --- 9. 판매 내역 (환불) 모달 ---
+            showTransactionListModal() {
+                const selectedDate = this.state.report.selectedDate;
+                $('#transaction-list-date').textContent = selectedDate;
+                
+                // 날짜 기준 역순 (최신순) 정렬
+                const dailyTransactions = this.state.db.transactions
+                    .filter(t => t.timestamp.startsWith(selectedDate))
+                    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+                
+                const container = $('#transaction-list-container');
+                container.innerHTML = '';
+                
+                if (dailyTransactions.length === 0) {
+                    container.innerHTML = `<p class="text-gray-500 text-center py-10">거래 내역이 없습니다.</p>`;
+                } else {
+                    dailyTransactions.forEach(t => {
+                        const time = new Date(t.timestamp).toLocaleTimeString('ko-KR');
+                        const isRefunded = t.status === 'refunded';
+                        
+                        container.innerHTML += `
+                            <div class="transaction-item bg-white border border-gray-200 p-4 rounded-lg mb-3 ${isRefunded ? 'opacity-60' : 'cursor-pointer hover:bg-gray-50'}" data-transaction-id="${t.id}">
+                                <div class="flex justify-between items-center mb-2">
+                                    <div class="font-bold">
+                                        <span class="text-lg">${time}</span>
+                                        <span class="text-xs text-gray-500 ml-2">#${t.id.substring(2, 8)}</span>
+                                    </div>
+                                    <div class="text-lg font-bold ${isRefunded ? 'text-red-500' : 'text-blue-600'}">${formatCurrency(t.total)}</div>
+                                </div>
+                                <div class="flex justify-between items-center text-sm">
+                                    <span class="text-gray-600">${this.getPaymentMethodName(t.paymentMethod)}</span>
+                                    ${isRefunded ? '<span class="text-red-500 font-semibold">[환불됨]</span>' : ''}
+                                </div>
+                                <!-- 상세 내역 (토글) -->
+                                <div class="transaction-detail hidden mt-3 pt-3 border-t border-gray-200 space-y-1">
+                                    ${t.items.map(item => `
+                                        <div class="flex justify-between text-sm text-gray-700">
+                                            <span>${item.name} x ${item.quantity}</span>
+                                            <span>${formatCurrency(item.price * item.quantity)}</span>
+                                        </div>
+                                    `).join('')}
+                                    <hr class="border-gray-200 !mt-2 !mb-2">
+                                    <div class="flex justify-between text-sm text-gray-700">
+                                        <span>소계</span>
+                                        <span>${formatCurrency(t.subtotal)}</span>
+                                    </div>
+                                    <div class="flex justify-between text-sm text-red-500">
+                                        <span>할인</span>
+                                        <span>-${formatCurrency(t.discountAmount)}</span>
+                                    </div>
+                                    ${!isRefunded ? `
+                                    <button class="refund-btn btn-scale w-full bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-3 rounded-lg mt-4" data-transaction-id="${t.id}">
+                                        <i class="ph-bold ph-arrow-counter-clockwise mr-1"></i> 이 거래 취소하기 (환불)
+                                    </button>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        `;
+                    });
+                }
+                
+                $('#modal-transactions').classList.remove('hidden');
+                $('#modal-transactions').classList.add('flex');
+            }
+            
+            hideTransactionListModal() {
+                $('#modal-transactions').classList.add('hidden');
+                $('#modal-transactions').classList.remove('flex');
+            }
+            
+            processRefund(transactionId) {
+                const transaction = this.getTransactionById(transactionId);
+                if (!transaction || transaction.status === 'refunded') return;
+                
+                this.showConfirm(
+                    '환불 확인',
+                    `[${formatCurrency(transaction.total)}] 이 거래를 정말 취소(환불)하시겠습니까? 관련 상품의 재고가 복원됩니다.`,
+                    'warning',
+                    () => {
+                        // 1. 거래 상태 변경
+                        transaction.status = 'refunded';
+                        
+                        // 2. 재고 복원 (필수!)
+                        transaction.items.forEach(item => {
+                            const product = this.getProductById(item.productId);
+                            if (product) {
+                                product.stock += item.quantity;
+                            }
+                        });
+                        
+                        // 3. DB 저장
+                        this.saveDB();
+                        
+                        // 4. UI 갱신
+                        this.showAlert('환불 완료', '거래가 취소되었으며 재고가 복원되었습니다.', 'success');
+                        this.hideTransactionListModal(); // 모달 닫기
+                        this.renderReportScreen(); // 리포트 화면 갱신
+                        // 메인 화면 재고도 갱신 (만약 보고 있다면)
+                        if(this.state.currentScreen === 'main') {
+                            this.renderProductGrid();
+                        }
+                    }
+                );
+            }
+            
+            bindTransactionModalEvents() {
+                $('#close-transactions-modal').addEventListener('click', () => this.hideTransactionListModal());
+                
+                const container = $('#transaction-list-container');
+                
+                // 거래 항목 클릭 시 상세정보 토글
+                container.addEventListener('click', (e) => {
+                    const item = e.target.closest('.transaction-item');
+                    if (!item) return;
+                    
+                    // 환불 버튼 클릭은 제외
+                    if (e.target.closest('.refund-btn')) {
+                        const transactionId = e.target.closest('.refund-btn').dataset.transactionId;
+                        this.processRefund(transactionId);
+                        return;
+                    }
+                    
+                    // 환불된 항목은 토글 안됨
+                    const transaction = this.getTransactionById(item.dataset.transactionId);
+                    if (transaction.status === 'refunded') return;
+
+                    const detail = item.querySelector('.transaction-detail');
+                    if (detail) {
+                        detail.classList.toggle('hidden');
+                    }
+                });
+            }
+
+            // --- 10. 알림 및 확인 모달 (Custom Alert/Confirm) ---
+            showAlert(title, message, type = 'success') {
+                const icon = $('#alert-icon');
+                $('#alert-title').textContent = title;
+                $('#alert-message').textContent = message;
+                
+                // 아이콘 및 색상 변경
+                icon.classList.remove('ph-check-circle', 'ph-warning', 'ph-info', 'ph-x-circle', 'text-green-400', 'text-yellow-400', 'text-blue-400', 'text-red-400');
+                if (type === 'success') {
+                    icon.classList.add('ph-check-circle', 'text-green-500');
+                } else if (type === 'warning') {
+                    icon.classList.add('ph-warning', 'text-yellow-500');
+                } else if (type === 'info') {
+                    icon.classList.add('ph-info', 'text-blue-500');
+                } else if (type === 'error') {
+                    icon.classList.add('ph-x-circle', 'text-red-500');
+                }
+                
+                $('#modal-alert').classList.remove('hidden');
+                $('#modal-alert').classList.add('flex');
+            }
+            
+            showConfirm(title, message, type = 'warning', onConfirm) {
+                const icon = $('#confirm-icon');
+                $('#confirm-title').textContent = title;
+                $('#confirm-message').textContent = message;
+                this.confirmCallback = onConfirm;
+                
+                icon.classList.remove('ph-warning', 'ph-question', 'text-yellow-400', 'text-blue-400');
+                if (type === 'warning') {
+                    icon.classList.add('ph-warning', 'text-yellow-500');
+                } else {
+                    icon.classList.add('ph-question', 'text-blue-500');
+                }
+                
+                $('#modal-confirm').classList.remove('hidden');
+                $('#modal-confirm').classList.add('flex');
+            }
+            
+            bindAlertConfirmEvents() {
+                $('#alert-ok-btn').addEventListener('click', () => {
+                    $('#modal-alert').classList.add('hidden');
+                    $('#modal-alert').classList.remove('flex');
+                });
+                
+                $('#confirm-cancel-btn').addEventListener('click', () => {
+                    $('#modal-confirm').classList.add('hidden');
+                    $('#modal-confirm').classList.remove('flex');
+                    this.confirmCallback = null;
+                });
+                
+                $('#confirm-ok-btn').addEventListener('click', () => {
+                    $('#modal-confirm').classList.add('hidden');
+                    $('#modal-confirm').classList.remove('flex');
+                    if (this.confirmCallback) {
+                        this.confirmCallback();
+                    }
+                    this.confirmCallback = null;
+                });
+            }
+
+            // --- 11. 기타 공통 이벤트 및 헬퍼 ---
+            bindNavEvents() {
+                // 상단 내비게이션 버튼
+                $$('.nav-btn').forEach(button => {
+                    button.addEventListener('click', (e) => {
+                        const screenName = e.currentTarget.dataset.screen;
+                        this.showScreen(screenName);
+                    });
+                });
+            }
+            
+            getProductById(id) {
+                return this.state.db.products.find(p => p.id === id);
+            }
+            
+            getTransactionById(id) {
+                return this.state.db.transactions.find(t => t.id === id);
+            }
+            
+            getPaymentMethodName(method) {
+                switch(method) {
+                    case 'card': return '💳 신용카드';
+                    case 'cash': return '💵 현금';
+                    case 'transfer': return '🏦 계좌/QR';
+                    default: return '기타';
+                }
+            }
+        }
+        
+        // --- 앱 실행 ---
+        document.addEventListener('DOMContentLoaded', () => {
+            const app = new SimplePOSApp();
+            app.init();
+        });
+
+    </script>
+</body>
+</html>
+
